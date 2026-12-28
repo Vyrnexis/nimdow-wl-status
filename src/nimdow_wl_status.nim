@@ -1,5 +1,5 @@
 ## nimdow-wl-status: optional status feeder for nimdow-wl. See README.md and docs/DESIGN.md.
-##   --stdout        print each new status line instead of sending it to nimdow-wl
+##   --stdout        print each new status line, for the [status] command of nimdow-wl
 ##   --config <path> config file (default $XDG_CONFIG_HOME/nimdow-wl/status.toml, else the first
 ##                   nimdow-wl/status.toml in $XDG_CONFIG_DIRS (default /etc/xdg), copied to the
 ##                   user path on first run, else the built-in default)
@@ -11,7 +11,7 @@ import nimdow_wl_status/[config, loop, child, ipc, reload]
 import nimdow_wl_status/modules/[datetime, memory, cpu, battery, net, command]
 
 const Usage = """usage: nimdow-wl-status [--stdout] [--config <file>] [--check-config] [-h|--help]
-  --stdout          print each new status line instead of sending it to nimdow-wl
+  --stdout          print each new status line, for the [status] command of nimdow-wl
   --config <file>   config file (default ~/.config/nimdow-wl/status.toml)
   --check-config    validate the config, print problems, exit 0 (ok) / 1 (errors)
   -h, --help        this help"""
@@ -97,10 +97,12 @@ if checkOnly:
   quit(0)
 
 proc replaceOlder() =
-  ## One feeder per user: stop an older one (e.g. left over from a previous login, as
-  ## it is no Wayland client and outlives the session) and record our pid.
+  ## One feeder per session: stop an older one of the same Wayland display (e.g. left over
+  ## from a previous login, as it is no Wayland client and outlives the session) and record our pid.
   let rt = getEnv("XDG_RUNTIME_DIR")
-  let pidFile = if rt != "": rt / "nimdow-wl-status.pid" else: "/tmp/nimdow-wl-status-" & $getuid() & ".pid"
+  let display = sessionDisplay()
+  let pidFile = (if rt != "": rt / "nimdow-wl-status" else: "/tmp/nimdow-wl-status-" & $getuid()) &
+    (if display != "": "." & display else: "") & ".pid"
   let old = try: parseInt(readFile(pidFile).strip) except CatchableError: 0
   if old > 0 and old != getpid().int and
       (try: readFile("/proc/" & $old & "/comm").strip == "nimdow-wl-statu" except CatchableError: false):

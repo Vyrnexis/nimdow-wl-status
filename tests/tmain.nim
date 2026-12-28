@@ -1,7 +1,7 @@
 ## Unit tests: `nimble test`.
 import std/[unittest, strutils, tables]
 import ../src/nimdow_wl_status/render
-import ../src/nimdow_wl_status/child
+import ../src/nimdow_wl_status/[child, config, ipc]
 import ../src/nimdow_wl_status/modules/[cpu, memory]
 
 suite "sanitize":
@@ -29,6 +29,25 @@ suite "segmentText":
     let bar = segmentText(sides, "#282828", "", "", "a", false) & segmentText(sides, "#282828", "", "", "", false) &
               segmentText(sides, "#282828", "", "", "c", false)
     check bar.count('\x1F') == 3
+
+suite "socketPid":
+  test "only sockets of our own session":
+    check socketPid("ipc-socket.12.wayland-1", "wayland-1") == 12
+    check socketPid("ipc-socket.12.wayland-2", "wayland-1") == 0
+    check socketPid("ipc-socket.12.a.b", "a.b") == 12
+  test "any socket when a display is unknown":
+    check socketPid("ipc-socket.12.wayland-2", "") == 12
+    check socketPid("ipc-socket.12", "wayland-1") == 12
+  test "other files":
+    for name in ["", "log", "ipc-socket.", "ipc-socket.x.wayland-1"]:
+      check socketPid(name, "wayland-1") == 0
+
+suite "config":
+  proc errors(decimals: string): int =
+    loadConfig("[[segment]]\nmodule = \"memory\"\ndecimals = " & decimals, "s.toml").errors.len
+  test "decimals that cannot be formatted are an error":
+    check errors("0") == 0 and errors("9") == 0
+    check errors("-5") == 1 and errors("40") == 1
 
 suite "splitLines":
   test "complete lines first, the rest only on flush":

@@ -1,20 +1,20 @@
 # nimdow-wl-status
 
-A small, fast status bar feeder for [nimdow-wl](https://github.com/Vyrnexis/nimdow).
+A small, fast status bar feeder for [nimdow-wl](https://github.com/Vyrnexis/nimdow-wl).
 
 It fills the right-hand side of the nimdow-wl bar with things like memory, battery, network,
 date and time, and the output of your own scripts. Everything is set in one TOML file, and
 changes show up the moment you save it. You never need to recompile.
 
-> **This is optional.** nimdow-wl works fine without it. Any script that runs
-> `nimdow-wl --status "text"` can drive the bar. nimdow-wl-status is just a faster,
-> ready-made alternative.
+> **This is optional.** nimdow-wl works fine without it. Its `[status]` setting shows the output of
+> any script, or of a status program for i3bar such as i3status-rust. nimdow-wl-status is a light,
+> ready-made one with powerline-style segments.
 
 **Why use it instead of a shell loop?**
 
 - **Light:** it sleeps until something actually needs updating. There is no constant polling loop.
 - **No extra processes:** the built-in modules read straight from the kernel, so nothing is started every few seconds.
-- **Direct:** it talks to nimdow-wl's socket itself, only sends when the text changes, and resends when nimdow-wl restarts.
+- **Quiet:** it only sends something when the text changes.
 - **Hard to break:** a typo in your config never takes the bar down.
 
 ---
@@ -62,7 +62,23 @@ Optional tools, only needed by the features that use them:
 
 ## Start it with nimdow-wl
 
-Add it to `autostart` in `~/.config/nimdow-wl/config.toml`:
+Make it the status command in `~/.config/nimdow-wl/config.toml` (nimdow-wl 0.9 or newer):
+
+```toml
+[status]
+command = "nimdow-wl-status --stdout"
+```
+
+It starts when you save the file. nimdow-wl starts it again if it ever ends, and stops it at logout or when
+you turn the bar off.
+
+**Coming from `[autostart]`?** Remove `"nimdow-wl-status"` from that list and stop the running one with
+`pkill -x nimdow-wl-statu` before you add the lines above. Otherwise two of them write to the bar.
+
+### Without `[status]`
+
+Started without `--stdout`, it sends the text to nimdow-wl's socket itself. This works with older versions, from
+`[autostart]` or a terminal:
 
 ```toml
 [autostart]
@@ -71,10 +87,8 @@ exec = [
 ]
 ```
 
-Log out and back in, or just run `nimdow-wl-status &` from a terminal inside nimdow-wl.
-
-Only one runs per user: starting it stops an older one (for example one left over from a
-previous login). `--stdout` instances are separate and never stop it.
+It talks to the nimdow-wl of its own session (`WAYLAND_DISPLAY`) and resends the text when that restarts. One runs per
+session: starting it stops an older one. `--stdout` instances are separate and never stop it.
 
 ## Your first config
 
@@ -205,7 +219,7 @@ the format includes seconds (`ss`). The clock is right straight after a suspend 
 module = "memory"
 icon = "󰍛 "
 method = "htop"      # "htop" (same number as htop) or "available" (same as `free`)
-decimals = 2         # → "4.95 GiB"; below 1 GiB it shows MiB
+decimals = 2         # 0 to 9 → "4.95 GiB"; below 1 GiB it shows MiB
 ```
 
 It updates every 2 seconds by default.
@@ -391,13 +405,14 @@ For example, to update the updates segment right after an upgrade, run
 | The battery segment is missing | No battery was found, so it is hidden. Set `name` if yours has an unusual one (see `ls /sys/class/power_supply`). |
 | I want to see what it sends | Run `nimdow-wl-status --stdout` in a terminal; it prints each update as a line. |
 | Clicks hit the wrong segment | `clickRegion` numbers follow the segment order in `status.toml` (hidden segments count); update them after reordering. |
-| The bar is empty after restarting nimdow-wl | It resends the status as soon as the new socket appears. If it does not, check that `nimdow-wl-stat` still runs. |
+| The bar says "status command failed" | nimdow-wl could not run the `[status]` command. Run `nimdow-wl-status --stdout` in a terminal to see why. |
+| The bar flickers between two texts | Two are running: remove `nimdow-wl-status` from `[autostart]` when you use `[status]`. |
 
 ### Command-line options
 
 ```
-nimdow-wl-status                    run and feed the nimdow-wl bar
-nimdow-wl-status --stdout           print updates to the terminal instead
+nimdow-wl-status --stdout           print each update as a line, for the [status] command
+nimdow-wl-status                    send updates to nimdow-wl's socket instead
 nimdow-wl-status --config <file>    use a different config file
 nimdow-wl-status --check-config     check the config, report problems, and exit
 nimdow-wl-status -h, --help         show this usage

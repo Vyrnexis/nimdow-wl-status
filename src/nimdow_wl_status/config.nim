@@ -20,7 +20,7 @@ type
     cfg*: Config
     errors*, warnings*: seq[string]
 
-# key:type  s string, c colour, y style, n number >= 0, i integer, b bool, a array of strings
+# key:type  s string, c colour, y style, n number >= 0, i integer 0 to 9, b bool, a array of strings
 const
   Common = "module:s icon:s colour:c color:c text_colour:c style:y interval:n show_always:b"
   Modules = {
@@ -56,7 +56,7 @@ proc typeOk(v: TomlValueRef, t: char): bool =
   case t
   of 's', 'c', 'y': v.kind == TomlValueKind.String
   of 'n': (v.kind == TomlValueKind.Int and v.intVal >= 0) or (v.kind == TomlValueKind.Float and v.floatVal >= 0)
-  of 'i': v.kind == TomlValueKind.Int
+  of 'i': v.kind == TomlValueKind.Int and v.intVal in 0 .. 9
   of 'b': v.kind == TomlValueKind.Bool
   else:
     if v.kind != TomlValueKind.Array: return false

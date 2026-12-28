@@ -1,5 +1,5 @@
 ## Transport: nimdow-wl's IPC socket (`nimdow-ipc status <text>`), or lines on stdout.
-import std/[os, strutils, parseutils, times, posix, inotify]
+import std/[os, strutils, times, posix, inotify]
 import loop
 
 const Prefix = "ipc-socket."
@@ -18,13 +18,25 @@ proc socketDir(): string =
   if existsEnv("XDG_RUNTIME_DIR"): getEnv("XDG_RUNTIME_DIR") / "nimdow-wl"
   else: "/tmp/nimdow-wl-" & $getuid()
 
+proc sessionDisplay*(): string =
+  ## The Wayland display of our session, as nimdow-wl puts it in the socket name (the
+  ## variable may hold a path). "" outside of a session.
+  extractFilename(getEnv("WAYLAND_DISPLAY"))
+
+proc socketPid*(name, display: string): int =
+  ## The pid in `ipc-socket.<pid>[.<display>]`, or 0 if it is no socket for `display`. Without a
+  ## display on either side (no session, nimdow-wl 0.8 or older) any will do.
+  if not name.startsWith(Prefix): return 0
+  let parts = name[Prefix.len .. ^1].split('.', maxsplit = 1)
+  if parts.len > 1 and display != "" and parts[1] != display: return 0
+  try: parseInt(parts[0]) except ValueError: 0
+
 proc findSocket(): string =
-  ## Newest socket whose owning pid is alive.
+  ## Newest socket of our session whose owning pid is alive.
   var bestTime = fromUnix(0)
   for _, path in walkDir(socketDir()):
-    let name = path.extractFilename
-    var pid: int
-    if not name.startsWith(Prefix) or parseInt(name[Prefix.len .. ^1], pid) == 0: continue
+    let pid = socketPid(path.extractFilename, sessionDisplay())
+    if pid <= 0: continue
     if kill(Pid(pid), 0) != 0 and errno != EPERM: continue
     let t = try: getLastModificationTime(path) except CatchableError: fromUnix(0)
     if result == "" or t > bestTime: (result = path; bestTime = t)
@@ -80,7 +92,7 @@ proc watchSockets() =
     if parentWd >= 0: watchSockets()      # the dir may have appeared meanwhile
 
 proc watchWm*() =
-  ## A new `ipc-socket.<pid>` means nimdow-wl (re)started: resend the current text then
+  ## A new `ipc-socket.<pid>.<display>` means nimdow-wl (re)started: resend the current text then
   ## (after a short wait, so it is listening). No polling.
   ifd = inotify_init1(O_NONBLOCK or O_CLOEXEC)
   if ifd < 0:

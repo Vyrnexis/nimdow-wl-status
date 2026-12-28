@@ -1,7 +1,7 @@
 # nimdow-wl-status design
 
-An optional status feeder for nimdow-wl. nimdow-wl never depends on it; any script
-calling `nimdow-wl --status` works too. Goals: tiny steady-state cost, small code,
+An optional status feeder for nimdow-wl. nimdow-wl never depends on it; any `[status]` command or
+script calling `nimdow-wl --status` works too. Goals: tiny steady-state cost, small code,
 user scripts as first-class citizens.
 
 ## Rule for built-in modules
@@ -135,11 +135,13 @@ config. `--check-config` exits 0/1. An unknown argument prints the usage and exi
 - Reload re-execs the real binary path (not /proc/self/exe, so the process name stays
   `nimdow-wl-statu`); every fd > 2 is CLOEXEC. The config dir is watched with inotify (its
   parent until it exists).
-- IPC: `nimdow-ipc status <text>` to the newest live socket in the WM's socket dir,
-  `$XDG_RUNTIME_DIR/nimdow-wl/ipc-socket.<pid>`, or `/tmp/nimdow-wl-<uid>/` when
+- `--stdout` (the way to run it: `[status] command = "nimdow-wl-status --stdout"`) prints a line per
+  change. nimdow-wl owns the process then: it restarts it and ends it with the session.
+- IPC, without `--stdout`: `nimdow-ipc status <text>` to the newest live socket of our own
+  `WAYLAND_DISPLAY` in the WM's socket dir, `$XDG_RUNTIME_DIR/nimdow-wl/ipc-socket.<pid>.<display>`, or `/tmp/nimdow-wl-<uid>/` when
   `XDG_RUNTIME_DIR` is unset (as the WM does). Connect and send carry a few ms
   `SO_SNDTIMEO`, so a stuck WM cannot stall the loop. Text is sent only on change. An inotify
   `IN_CREATE` watch on the socket dir (its parent until the dir exists) notices a WM
   (re)start; the current text is then resent, changed or not. A failed send forgets what was
   delivered and waits for the next new socket (or the next change). No polling timer.
-  `--stdout` prints lines instead.
+  A pid file per display (`$XDG_RUNTIME_DIR/nimdow-wl-status.<display>.pid`) keeps it to one per session.
